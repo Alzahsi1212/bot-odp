@@ -4,8 +4,6 @@ import json
 import io
 import re
 import requests
-import asyncio
-from urllib.parse import unquote
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -31,26 +29,6 @@ from telegram.ext import (
 )
 
 from config import TOKEN, OWNER_ID
-
-
-# =========================================================
-# CMC TOOLS - CHECK OLT
-# =========================================================
-# Isi username dan password akun CMC Tools di bawah ini.
-# Tidak menggunakan Environment Variables / Railway Variables.
-# Jangan masukkan cookie atau XSRF token secara manual; token
-# sesi akan diambil otomatis oleh requests.Session().
-# =========================================================
-
-CMC_BASE_URL = "https://cmc-tools.biznetnetworks.com"
-CMC_LOGIN_URL = f"{CMC_BASE_URL}/login"
-CMC_OLT_URL = (
-    f"{CMC_BASE_URL}/networks/noc-tools/power-olt/ont-attenuation-all"
-)
-CMC_USERNAME = "alzahsi_ansari"
-CMC_PASSWORD = "Biznet@1212"
-CMC_OLT_ID = "815"
-CMC_TIMEOUT = 45
 
 
 # =========================================================
@@ -924,7 +902,6 @@ async def start(
         "/cari <RK>\n"
         "/piu <PIU>\n"
         "/hist <Nama/SN/BRIM ID/CUST ID/No Telpon/WA>\n"
-        "/checkolt <port> - cek ONT pada port OLT, contoh: /checkolt 0/1/3\n"
         "/inputdatek - kirim foto dokumentasi ke topic DATEK (owner/user level 2)"
     )
 
@@ -2835,195 +2812,6 @@ async def inputdatek_finish(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # =========================================================
-# CHECK OLT - CMC TOOLS
-# =========================================================
-
-def _cmc_get_xsrf_token(session):
-    """Ambil token CSRF dari cookie Laravel/XSRF bila tersedia."""
-    token = session.cookies.get("XSRF-TOKEN")
-    if token:
-        return unquote(token)
-    return None
-
-
-def check_olt_api(olt_port):
-    """Login ke CMC Tools lalu mengambil data ONT pada port OLT."""
-    if (not CMC_USERNAME or not CMC_PASSWORD
-            or CMC_USERNAME == "ISI_USERNAME_CMC_TOOLS"
-            or CMC_PASSWORD == "ISI_PASSWORD_CMC_TOOLS"):
-        raise ValueError(
-            "Username/password CMC Tools belum diisi pada konfigurasi bot."
-        )
-
-    session = requests.Session()
-    session.headers.update({
-        "Accept": "application/json, text/plain, */*",
-        "Content-Type": "application/json",
-        "Origin": CMC_BASE_URL,
-        "Referer": f"{CMC_BASE_URL}/",
-        "User-Agent": "Mozilla/5.0",
-    })
-
-    # Bootstrap cookie sesi dan XSRF token.
-    bootstrap = session.get(CMC_LOGIN_URL, timeout=CMC_TIMEOUT)
-    bootstrap.raise_for_status()
-
-    xsrf = _cmc_get_xsrf_token(session)
-    if xsrf:
-        session.headers["X-XSRF-TOKEN"] = xsrf
-
-    # Login. CMC Tools pada sesi browser menggunakan endpoint /login.
-    login = session.post(
-        CMC_LOGIN_URL,
-        json={"username": CMC_USERNAME, "password": CMC_PASSWORD},
-        timeout=CMC_TIMEOUT,
-        allow_redirects=True,
-    )
-    login.raise_for_status()
-
-    # Refresh XSRF token setelah login karena server dapat menerbitkan
-    # cookie baru untuk sesi yang sudah terautentikasi.
-    xsrf = _cmc_get_xsrf_token(session)
-    if xsrf:
-        session.headers["X-XSRF-TOKEN"] = xsrf
-
-    response = session.post(
-        CMC_OLT_URL,
-        json={"id_olt": CMC_OLT_ID, "olt_port": olt_port},
-        timeout=CMC_TIMEOUT,
-    )
-    response.raise_for_status()
-
-    try:
-        result = response.json()
-    except ValueError as exc:
-        raise RuntimeError(
-            "Respons CMC Tools bukan JSON. Periksa kembali proses login/API."
-        ) from exc
-
-    if not isinstance(result, dict):
-        raise RuntimeError("Format respons CMC Tools tidak sesuai.")
-
-    # Beberapa kondisi autentikasi bisa tetap menghasilkan HTTP 200.
-    message = str(result.get("message", "")).lower()
-    if result.get("code") not in (200, "200", None):
-        raise RuntimeError(
-            f"CMC Tools menolak permintaan: {result.get('message', result.get('code'))}"
-        )
-    if any(word in message for word in ("unauthorized", "unauthenticated", "login", "token mismatch")):
-        raise RuntimeError(
-            "Autentikasi CMC Tools gagal. Periksa username/password atau format login."
-        )
-
-    return result
-
-
-def _format_olt_value(value):
-    if value is None or str(value).strip() == "":
-        return "-"
-    return str(value).strip()
-
-
-@access_required
-async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.args:
-        await update.message.reply_text(
-            "Format: /checkolt <port>\n"
-            "Contoh: /checkolt 0/1/3"
-        )
-        return
-
-    olt_port = context.args[0].strip()
-    if not re.fullmatch(r"\d+/\d+/\d+", olt_port):
-        await update.message.reply_text(
-            "Format port tidak valid.\n"
-            "Gunakan format: /checkolt 0/1/3"
-        )
-        return
-
-    status_message = await update.message.reply_text(
-        f"⏳ Mengambil data ONT OLT {CMC_OLT_ID}, port {olt_port}..."
-    )
-
-    try:
-        result = await asyncio.to_thread(check_olt_api, olt_port)
-        data = result.get("data") or []
-        if not isinstance(data, list):
-            raise RuntimeError("Data ONT dari API tidak berbentuk daftar.")
-
-        total_data = result.get("total_data", len(data))
-        total_online_api = result.get("total_online")
-        lines = [
-            "📡 HASIL CHECK OLT",
-            f"OLT ID     : {CMC_OLT_ID}",
-            f"OLT Port   : {olt_port}",
-            f"Total data : {_format_olt_value(total_data)}",
-        ]
-        if total_online_api is not None:
-            lines.append(f"Total online (API): {_format_olt_value(total_online_api)}")
-        lines.append("")
-
-        if not data:
-            lines.append("Tidak ada data ONT pada port ini.")
-        else:
-            for index, ont in enumerate(data, start=1):
-                if not isinstance(ont, dict):
-                    continue
-                state = _format_olt_value(ont.get("run_state"))
-                lines.extend([
-                    f"━━━ ONT {index} ━━━",
-                    f"Status       : {state}",
-                    f"ONT ID       : {_format_olt_value(ont.get('ont_id'))}",
-                    f"Serial Number: {_format_olt_value(ont.get('serial_number'))}",
-                    f"Type         : {_format_olt_value(ont.get('type'))}",
-                    f"Description  : {_format_olt_value(ont.get('description'))}",
-                    f"Distance     : {_format_olt_value(ont.get('distance'))}",
-                    f"RX Power     : {_format_olt_value(ont.get('rx_power'))}",
-                    f"TX Power     : {_format_olt_value(ont.get('tx_power'))}",
-                    f"Last Uptime  : {_format_olt_value(ont.get('last_uptime'))}",
-                    f"Last Downtime: {_format_olt_value(ont.get('last_downtime'))}",
-                    f"Down Cause   : {_format_olt_value(ont.get('last_downcause'))}",
-                    "",
-                ])
-
-        # Telegram membatasi panjang pesan; pecah tanpa memotong detail ONT.
-        chunks = []
-        current = ""
-        for line in lines:
-            candidate = (current + "\n" + line).strip() if current else line
-            if len(candidate) > 3800 and current:
-                chunks.append(current)
-                current = line
-            else:
-                current = candidate
-        if current:
-            chunks.append(current)
-
-        await status_message.edit_text(chunks[0])
-        for chunk in chunks[1:]:
-            await update.message.reply_text(chunk)
-
-    except requests.exceptions.Timeout:
-        await status_message.edit_text(
-            "❌ Koneksi ke CMC Tools timeout. Silakan coba kembali."
-        )
-    except requests.exceptions.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "-"
-        await status_message.edit_text(
-            f"❌ HTTP error dari CMC Tools (status {status}). "
-            "Periksa sesi login dan akses akun CMC Tools."
-        )
-    except requests.exceptions.RequestException as exc:
-        print(f"[CHECKOLT REQUEST ERROR] {exc}")
-        await status_message.edit_text(
-            "❌ Tidak dapat terhubung ke CMC Tools. Periksa koneksi server bot."
-        )
-    except Exception as exc:
-        print(f"[CHECKOLT ERROR] {type(exc).__name__}: {exc}")
-        await status_message.edit_text(f"❌ Gagal check OLT: {exc}")
-
-
-# =========================================================
 # MENU
 # =========================================================
 
@@ -4016,13 +3804,6 @@ def main():
         CommandHandler(
             "hist",
             hist
-        )
-    )
-
-    app.add_handler(
-        CommandHandler(
-            "checkolt",
-            checkolt
         )
     )
 
