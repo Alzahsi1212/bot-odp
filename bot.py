@@ -47,8 +47,8 @@ CMC_LOGIN_URL = f"{CMC_BASE_URL}/login"
 CMC_OLT_URL = (
     f"{CMC_BASE_URL}/networks/noc-tools/power-olt/ont-attenuation-all"
 )
-CMC_USERNAME = "ISI_USERNAME_CMC_TOOLS"
-CMC_PASSWORD = "ISI_PASSWORD_CMC_TOOLS"
+CMC_USERNAME = "alzahsi_ansari"
+CMC_PASSWORD = "Biznet@1212"
 CMC_OLT_ID = "815"
 CMC_TIMEOUT = 45
 
