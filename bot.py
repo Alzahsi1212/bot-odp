@@ -703,8 +703,8 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         header = (
             f"✅ HASIL CHECK OLT\n"
-            f"Port: {olt_port}\n"
-            f"OLT ID: {payload.get('olt_id', '-')}\n\n"
+            f"OLT BANJARBARU LOKTABAT SELATAN \n"
+            f"Port: {olt_port}\n\n"
         )
 
         # Telegram membatasi panjang pesan; hasil panjang dikirim bertahap.
@@ -721,13 +721,13 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except requests.RequestException as exc:
         print("[CHECKOLT RELAY ERROR]", repr(exc))
         await status_message.edit_text(
-            "❌ Tidak dapat menghubungi CheckOLT Relay.\n"
-            "Periksa apakah relay Windows dan Cloudflare Tunnel sedang berjalan."
+            "❌ Tidak dapat menghubungi CheckOLT.\n"
+            "Periksa apakah sistem sedang berjalan."
         )
     except Exception as exc:
         print("[CHECKOLT ERROR]", repr(exc))
         await status_message.edit_text(
-            f"❌ Terjadi kesalahan saat memproses CheckOLT: {str(exc)[:2500]}"
+            f"❌ Terjadi kesalahan saat memproses CheckOLT"
         )
 
 
