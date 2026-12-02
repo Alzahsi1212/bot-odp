@@ -660,7 +660,7 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     status_message = await message.reply_text(
-        f"⏳ Sedang memeriksa OLT port {olt_port}..."
+        f"⏳ Sedang memeriksa OLT BANJARBARU LOKTABAT SELATAN port {olt_port}..."
     )
 
     def send_relay_request():
@@ -690,7 +690,7 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"Relay mengembalikan HTTP {status_code}."
             ) if isinstance(payload, dict) else f"Respons relay tidak valid (HTTP {status_code})."
             await status_message.edit_text(
-                f"❌ Pemeriksaan OLT gagal.\n\n{str(error_message)[:3000]}"
+                f"❌ Pemeriksaan OLT gagal."
             )
             return
 
