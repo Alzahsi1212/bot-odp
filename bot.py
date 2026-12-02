@@ -660,7 +660,7 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     status_message = await message.reply_text(
-        f"⏳ Sedang memeriksa OLT port {olt_port} melalui relay..."
+        f"⏳ Sedang memeriksa OLT port {olt_port}..."
     )
 
     def send_relay_request():
