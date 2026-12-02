@@ -1,4 +1,5 @@
 import pandas as pd
+import asyncio
 import os
 import json
 import io
@@ -112,7 +113,7 @@ API_KEY = ""  # Tidak digunakan; TOKEN dibaca dari config.py
 # KONFIGURASI CHECKOLT RELAY
 # =========================================================
 
-CHECKOLT_RELAY_URL = "https://par-opened-fastest-integrity.trycloudflare.com  "
+CHECKOLT_RELAY_URL = "https://par-opened-fastest-integrity.trycloudflare.com"
 CHECKOLT_RELAY_TOKEN = "tokenpanjangjer12"
 
 # =========================================================
@@ -613,6 +614,121 @@ def access_required(func):
 
 
     return wrapper
+
+
+# =========================================================
+# CHECK OLT MELALUI WINDOWS RELAY
+# =========================================================
+
+@access_required
+async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Memeriksa OLT melalui relay Windows dan mengirim hasil ke Telegram."""
+    message = update.effective_message
+    if not message:
+        return
+
+    if len(context.args) != 1:
+        await message.reply_text(
+            "Format perintah salah.\n\n"
+            "Gunakan: /checkolt 0/1/3\n"
+            "Contoh: /checkolt 0/1/3"
+        )
+        return
+
+    olt_port = str(context.args[0]).strip()
+    if not re.fullmatch(r"\d+/\d+/\d+", olt_port):
+        await message.reply_text(
+            "❌ Format port OLT tidak valid.\n"
+            "Contoh format yang benar: /checkolt 0/1/3"
+        )
+        return
+
+    relay_url = str(CHECKOLT_RELAY_URL or "").strip().rstrip("/")
+    relay_token = str(CHECKOLT_RELAY_TOKEN or "").strip()
+
+    if not relay_url or not relay_token:
+        await message.reply_text(
+            "❌ Konfigurasi CHECKOLT_RELAY_URL atau "
+            "CHECKOLT_RELAY_TOKEN belum diisi."
+        )
+        return
+
+    endpoint = (
+        relay_url
+        if relay_url.lower().endswith("/checkolt")
+        else relay_url + "/checkolt"
+    )
+
+    status_message = await message.reply_text(
+        f"⏳ Sedang memeriksa OLT port {olt_port} melalui relay..."
+    )
+
+    def send_relay_request():
+        response = requests.post(
+            endpoint,
+            json={"olt_port": olt_port},
+            headers={"Authorization": f"Bearer {relay_token}"},
+            timeout=60
+        )
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {"message": response.text[:1000] or "Relay tidak mengirim JSON."}
+        return response.status_code, payload
+
+    try:
+        status_code, payload = await asyncio.to_thread(send_relay_request)
+
+        if (
+            not isinstance(payload, dict)
+            or status_code < 200
+            or status_code >= 300
+            or payload.get("status") != "success"
+        ):
+            error_message = payload.get(
+                "message",
+                f"Relay mengembalikan HTTP {status_code}."
+            ) if isinstance(payload, dict) else f"Respons relay tidak valid (HTTP {status_code})."
+            await status_message.edit_text(
+                f"❌ Pemeriksaan OLT gagal.\n\n{str(error_message)[:3000]}"
+            )
+            return
+
+        result = payload.get("result", payload)
+        result_text = json.dumps(
+            result,
+            ensure_ascii=False,
+            indent=2,
+            default=str
+        )
+        header = (
+            f"✅ HASIL CHECK OLT\n"
+            f"Port: {olt_port}\n"
+            f"OLT ID: {payload.get('olt_id', '-')}\n\n"
+        )
+
+        # Telegram membatasi panjang pesan; hasil panjang dikirim bertahap.
+        chunks = [result_text[i:i + 3500] for i in range(0, len(result_text), 3500)] or ["(Tidak ada detail hasil.)"]
+        await status_message.edit_text(header + chunks[0])
+        for chunk in chunks[1:]:
+            await message.reply_text(chunk)
+
+    except requests.Timeout:
+        await status_message.edit_text(
+            "❌ Waktu tunggu habis saat menghubungi relay/CMC Tools. "
+            "Silakan coba kembali."
+        )
+    except requests.RequestException as exc:
+        print("[CHECKOLT RELAY ERROR]", repr(exc))
+        await status_message.edit_text(
+            "❌ Tidak dapat menghubungi CheckOLT Relay.\n"
+            "Periksa apakah relay Windows dan Cloudflare Tunnel sedang berjalan."
+        )
+    except Exception as exc:
+        print("[CHECKOLT ERROR]", repr(exc))
+        await status_message.edit_text(
+            f"❌ Terjadi kesalahan saat memproses CheckOLT: {str(exc)[:2500]}"
+        )
 
 
 # =========================================================
@@ -3812,6 +3928,7 @@ def main():
         )
     )
 
+    app.add_handler(CommandHandler("checkolt", checkolt))
     app.add_handler(CommandHandler("addcust", addcust))
     app.add_handler(CommandHandler("editcust", editcust))
     app.add_handler(CommandHandler("delcust", delcust))
