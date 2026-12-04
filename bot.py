@@ -110,13 +110,6 @@ PHOTO_API_URL = (
 API_KEY = ""  # Tidak digunakan; TOKEN dibaca dari config.py
 
 # =========================================================
-# KONFIGURASI CHECKOLT RELAY
-# =========================================================
-
-CHECKOLT_RELAY_URL = "https://par-opened-fastest-integrity.trycloudflare.com"
-CHECKOLT_RELAY_TOKEN = "tokenpanjangjer12"
-
-# =========================================================
 # USERS.JSON
 # =========================================================
 
