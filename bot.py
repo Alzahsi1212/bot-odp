@@ -697,7 +697,6 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
             safe_error = str(error_message or "Respons relay tidak valid.")
             await status_message.edit_text(
                 "❌ Pemeriksaan OLT gagal.\\n"
-                f"Detail: {safe_error[:700]}"
             )
             return
 
