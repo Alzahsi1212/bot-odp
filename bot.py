@@ -33,6 +33,16 @@ from config import TOKEN, OWNER_ID
 
 
 # =========================================================
+# CHECKOLT RELAY - KONFIGURASI RAILWAY
+# =========================================================
+# URL dan token diambil dari Railway Variables.
+# Jangan menuliskan token langsung di dalam kode.
+CHECKOLT_RELAY_URL = os.getenv("CHECKOLT_RELAY_URL", "").strip().rstrip("/")
+CHECKOLT_RELAY_TOKEN = os.getenv("CHECKOLT_RELAY_TOKEN", "").strip()
+
+
+
+# =========================================================
 # KONFIGURASI GRUP TELEGRAM
 # =========================================================
 # User biasa hanya dapat menggunakan bot di grup ini.
@@ -682,8 +692,12 @@ async def checkolt(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "message",
                 f"Relay mengembalikan HTTP {status_code}."
             ) if isinstance(payload, dict) else f"Respons relay tidak valid (HTTP {status_code})."
+            # Tampilkan pesan error dari relay jika tersedia.
+            # Jangan pernah menampilkan header/token autentikasi.
+            safe_error = str(error_message or "Respons relay tidak valid.")
             await status_message.edit_text(
-                f"❌ Pemeriksaan OLT gagal."
+                "❌ Pemeriksaan OLT gagal.\\n"
+                f"Detail: {safe_error[:700]}"
             )
             return
 
